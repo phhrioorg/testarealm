@@ -11,8 +11,14 @@ set -euo pipefail
 env="${1:?usage: $0 dev|prod}"
 tf() { TF_WORKSPACE="$env" terraform -chdir="$(dirname "$0")/../terraform" "$@"; }
 
-instance="$(tf output -raw instance_id)"
-region="$(tf output -raw aws_region)"
+instance="$(terraform output -raw instance_id)"
+region="$(terraform output -raw aws_region)"
+# An empty workspace prints nothing and still succeeds, which the AWS CLI then
+# reports as "badly formed help string".
+if [[ -z "$instance" || -z "$region" ]]; then
+  echo "No server in Terraform workspace '$env'. Check the name with: terraform -chdir=terraform workspace list" >&2
+  exit 1
+fi
 
 command_id="$(aws ssm send-command --region "$region" \
   --instance-ids "$instance" \
