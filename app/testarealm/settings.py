@@ -3,7 +3,8 @@ testarealm: a standalone app with a Keycloak realm of its own.
 
 People sign in through Keycloak (realm `testarealm`, which sends them on to
 `user-hub`) using django-oidc-common. Once signed in they see a welcome page.
-That's all the app does.
+The app's admins also get a People page, where they invite and remove the
+app's users (oidc_common.users).
 
 Every value that differs between environments comes from the environment.
 On the server, /opt/testarealm/deploy.sh writes them to the container's
@@ -41,6 +42,7 @@ INSTALLED_APPS = [
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
+    "django.contrib.messages",
     "mozilla_django_oidc",
     "oidc_common",
 ]
@@ -52,6 +54,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
@@ -64,6 +67,7 @@ TEMPLATES = [
             "context_processors": [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
             ],
         },
     }
@@ -108,11 +112,32 @@ SSO_MODE = "both"
 # so nobody turns it off by accident.
 OIDC_REQUIRED_ROLE = "access"
 
-AUTHENTICATION_BACKENDS = ("oidc_common.auth.KeycloakOIDCBackend",)
+# The package's backend, plus recording who is one of the app's admins
+# (testarealm-client's `admin` role) on is_staff at each sign-in.
+AUTHENTICATION_BACKENDS = ("testarealm.auth.Backend",)
 LOGIN_URL = "oidc_authentication_init"
 LOGIN_REDIRECT_URL = "welcome"
 # A path, not a URL name, and a page that doesn't need sign-in.
 LOGIN_REDIRECT_URL_FAILURE = "/no-access/"
+
+# --- Inviting and removing users (oidc_common.users) ----------------------
+# The app's client's service account makes the changes in testarealm; its hub
+# client, testarealm-hub, finds and creates sign-ins in user-hub. Both only
+# reach their own groups. Admin API calls go to the admin hostname, which only
+# accepts them from this server's address (keycloak-sso admin_api_cidrs.py).
+KEYCLOAK_ADMIN_URL = env(
+    "KEYCLOAK_ADMIN_URL", "https://gcuadmins.gcu.nonprod.security.gov.uk"
+).rstrip("/")
+OIDC_HUB_CLIENT_ID = env("OIDC_HUB_CLIENT_ID", "testarealm-hub")
+OIDC_HUB_CLIENT_SECRET = env("OIDC_HUB_CLIENT_SECRET")
+OIDC_HUB_MANAGED_GROUP = env("OIDC_HUB_MANAGED_GROUP", "testarealm-client-managed")
+# Who may be invited: addresses at these domains or their subdomains, so
+# "gov.uk" allows jo@dsit.gov.uk. Anyone invited gets a user-hub sign-in.
+INVITE_EMAIL_DOMAINS = [
+    d.strip().lower().lstrip("@")
+    for d in env("INVITE_EMAIL_DOMAINS", "gov.uk").split(",")
+    if d.strip()
+]
 
 # --- Behind Caddy, which ends HTTPS ---------------------------------------
 USE_X_FORWARDED_HOST = True
@@ -141,5 +166,8 @@ LOGGING = {
     "root": {"handlers": ["console"], "level": "WARNING"},
     "loggers": {
         "django": {"handlers": ["console"], "level": "WARNING", "propagate": False},
+        # Who invited or removed whom, and the outcome.
+        "testarealm.audit": {"handlers": ["console"], "level": "INFO", "propagate": False},
+        "oidc_common.users": {"handlers": ["console"], "level": "INFO", "propagate": False},
     },
 }

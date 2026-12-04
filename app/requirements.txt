@@ -4,6 +4,5 @@ gunicorn==25.3.0
 mozilla-django-oidc==5.0.2
 PyJWT[crypto]==2.12.1
 requests==2.33.1
-# Sign-in only, so 0.3.0 has everything needed. 0.4.0 adds oidc_common.users
-# (inviting and removing users), which this app doesn't use.
-django-oidc-common @ git+https://github.com/uk-gov-cyber/django-oidc-common.git@v0.3.0
+# 0.4.0 or later: oidc_common.users, for inviting and removing users.
+django-oidc-common @ git+https://github.com/uk-gov-cyber/django-oidc-common.git@v0.4.0

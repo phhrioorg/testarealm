@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+
+{% block title %}People - testarealm{% endblock %}
+
+{% block content %}
+  <p><a href="{% url 'welcome' %}">Back</a></p>
+  <h1>People who can use testarealm</h1>
+
+  {% if members is not None %}
+    <table>
+      <thead><tr><th>Name</th><th>Email</th><th></th></tr></thead>
+      <tbody>
+        {% for m in members %}
+          <tr>
+            <td>{{ m.firstName }} {{ m.lastName }}</td>
+            <td>{{ m.email }}</td>
+            <td>
+              {% if m.id != user.username %}
+                <form action="{% url 'remove' m.id %}" method="post">
+                  {% csrf_token %}
+                  <button type="submit" class="warning">Remove</button>
+                </form>
+              {% endif %}
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="3">Nobody yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p>Admins are listed too. They can't be removed here: a Keycloak administrator changes admins.</p>
+  {% endif %}
+
+  <h2>Invite someone</h2>
+  <p>Addresses at {{ domains|join:", " }} only. Someone new is emailed a link to set up their sign-in.
+     Someone who already has one can sign in straight away, and isn't emailed.</p>
+  <form action="{% url 'invite' %}" method="post">
+    {% csrf_token %}
+    <label for="email">Email address</label>
+    <input type="email" id="email" name="email" required autocomplete="off">
+    <label for="first_name">First name</label>
+    <input type="text" id="first_name" name="first_name" required>
+    <label for="last_name">Last name</label>
+    <input type="text" id="last_name" name="last_name" required>
+    <p><button type="submit">Invite</button></p>
+  </form>
+{% endblock %}

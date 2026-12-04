@@ -26,14 +26,18 @@ else
 fi
 echo "Deploying commit $(git -C src rev-parse --short HEAD)"
 
-# 2. The settings. The client secret comes from SSM; Django's key is made
-#    here once and kept. Both stay on this server, readable by root only.
-if ! client_secret=$(aws ssm get-parameter --name "${client_secret_parameter}" \
-       --with-decryption --query Parameter.Value --output text 2>/dev/null); then
-  echo "No SSM parameter ${client_secret_parameter} yet. Put testarealm-client's" >&2
-  echo "secret from Keycloak in it (README), then run this again." >&2
-  exit 1
-fi
+# 2. The settings. The two client secrets come from SSM; Django's key is
+#    made here once and kept. All stay on this server, readable by root only.
+secret() {  # secret <parameter> <client>
+  if ! aws ssm get-parameter --name "$1" --with-decryption \
+         --query Parameter.Value --output text 2>/dev/null; then
+    echo "No SSM parameter $1 yet. Put $2's secret from Keycloak in it" >&2
+    echo "(docs/keycloak-sso-changes.md), then run this again." >&2
+    return 1
+  fi
+}
+client_secret=$(secret "${client_secret_parameter}" ${oidc_client_id})
+hub_client_secret=$(secret "${hub_client_secret_parameter}" ${hub_client_id})
 [ -s django_secret_key ] || (umask 077 && openssl rand -hex 32 > django_secret_key)
 umask 077
 cat > app.env <<ENV
@@ -42,6 +46,11 @@ KEYCLOAK_BASE_URL=${keycloak_base_url}
 KEYCLOAK_REALM=${keycloak_realm}
 OIDC_RP_CLIENT_ID=${oidc_client_id}
 OIDC_RP_CLIENT_SECRET=$client_secret
+KEYCLOAK_ADMIN_URL=${keycloak_admin_url}
+OIDC_HUB_CLIENT_ID=${hub_client_id}
+OIDC_HUB_CLIENT_SECRET=$hub_client_secret
+OIDC_HUB_MANAGED_GROUP=${hub_managed_group}
+INVITE_EMAIL_DOMAINS=${invite_email_domains}
 DJANGO_SECRET_KEY=$(cat django_secret_key)
 SQLITE_PATH=/data/db.sqlite3
 ENV

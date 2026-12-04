@@ -5,6 +5,9 @@
 {% block content %}
   <h1>Welcome{% if user.first_name %}, {{ user.first_name }}{% endif %}</h1>
   <p>You're signed in to testarealm as <strong>{{ user.email }}</strong>.</p>
+  {% if user.is_staff %}
+    <p>You're an admin of testarealm. <a href="{% url 'people' %}">Manage who can use it</a>.</p>
+  {% endif %}
   <form action="{% url 'logout' %}" method="post">
     {% csrf_token %}
     <button type="submit">Sign out</button>

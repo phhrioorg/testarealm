@@ -9,6 +9,7 @@ from django.core import checks
 from django.urls import reverse
 
 APP_DIR = Path(__file__).resolve().parent.parent
+BACKEND = "testarealm.auth.Backend"
 
 
 @pytest.fixture
@@ -46,7 +47,7 @@ def test_sign_in_starts_at_the_apps_own_realm_with_pkce(client, db, settings):
 
 
 def test_welcome_greets_the_signed_in_person(client, person):
-    client.force_login(person, backend="oidc_common.auth.KeycloakOIDCBackend")
+    client.force_login(person, backend=BACKEND)
     response = client.get("/")
     assert response.status_code == 200
     body = response.content.decode()
@@ -66,7 +67,7 @@ def test_logged_out_page_needs_no_sign_in(client, db):
 
 
 def test_sign_out_ends_the_keycloak_session_and_returns_here(client, person, settings):
-    client.force_login(person, backend="oidc_common.auth.KeycloakOIDCBackend")
+    client.force_login(person, backend=BACKEND)
     session = client.session
     session["oidc_id_token"] = "the-id-token"
     session.save()
@@ -101,6 +102,7 @@ def test_production_settings_refuse_a_missing_secret_key():
         {
             "DJANGO_DEBUG": "False",
             "OIDC_RP_CLIENT_SECRET": "x",
+            "OIDC_HUB_CLIENT_SECRET": "x",
             "DJANGO_SETTINGS_MODULE": "testarealm.settings",
         }
     )

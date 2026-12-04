@@ -7,9 +7,19 @@
   <style>
     body { font-family: Arial, sans-serif; max-width: 40rem; margin: 3rem auto; padding: 0 1rem; color: #0b0c0c; }
     button, .button { font-size: 1rem; padding: .5rem 1rem; background: #00703c; color: #fff; border: 0; text-decoration: none; cursor: pointer; }
+    button.warning { background: #d4351c; padding: .25rem .75rem; }
+    .message { padding: .75rem 1rem; margin-bottom: 1.5rem; border-left: 5px solid #00703c; background: #f3f2f1; }
+    .message.error { border-color: #d4351c; }
+    table { border-collapse: collapse; width: 100%; margin-bottom: 2rem; }
+    th, td { text-align: left; padding: .5rem .5rem .5rem 0; border-bottom: 1px solid #b1b4b6; }
+    label { display: block; margin-top: 1rem; font-weight: bold; }
+    input[type=text], input[type=email] { font-size: 1rem; padding: .4rem; width: 100%; max-width: 25rem; }
   </style>
 </head>
 <body>
+  {% for message in messages %}
+    <div class="message{% if message.level_tag == 'error' %} error{% endif %}" role="{% if message.level_tag == 'error' %}alert{% else %}status{% endif %}">{{ message }}</div>
+  {% endfor %}
   {% block content %}{% endblock %}
 </body>
 </html>

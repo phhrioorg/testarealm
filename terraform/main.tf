@@ -10,6 +10,8 @@ locals {
   name                    = "${var.app_name}-${var.environment}"
   app_host                = "${var.app_name}.${var.hosted_zone_name}"
   client_secret_parameter = "/${var.app_name}/${var.environment}/oidc-client-secret"
+  # The hub client's secret: for inviting people (README).
+  hub_client_secret_parameter = "/${var.app_name}/${var.environment}/oidc-hub-client-secret"
 }
 
 data "aws_caller_identity" "current" {}
@@ -40,6 +42,8 @@ locals {
 }
 
 # Web traffic in; anything out (packages, GitHub, Keycloak, Let's Encrypt, SSM).
+# Calls out leave from the Elastic IP below, which is the address keycloak-sso
+# allows to reach the Admin API.
 resource "aws_security_group" "web" {
   name        = local.name
   description = "HTTPS and HTTP for Lets Encrypt and the redirect"
@@ -70,7 +74,7 @@ resource "aws_security_group" "web" {
   }
 }
 
-# --- Permissions: Session Manager, and reading the one secret -----------------
+# --- Permissions: Session Manager, and reading the two secrets ----------------
 
 resource "aws_iam_role" "instance" {
   name = local.name
@@ -90,14 +94,17 @@ resource "aws_iam_role_policy_attachment" "ssm" {
 }
 
 resource "aws_iam_role_policy" "read_client_secret" {
-  name = "read-client-secret"
+  name = "read-client-secrets"
   role = aws_iam_role.instance.id
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
-      Effect   = "Allow"
-      Action   = "ssm:GetParameter"
-      Resource = "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:parameter${local.client_secret_parameter}"
+      Effect = "Allow"
+      Action = "ssm:GetParameter"
+      Resource = [
+        for p in [local.client_secret_parameter, local.hub_client_secret_parameter] :
+        "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:parameter${p}"
+      ]
     }]
   })
 }
@@ -121,14 +128,19 @@ resource "aws_instance" "app" {
   iam_instance_profile   = aws_iam_instance_profile.instance.name
 
   user_data = templatefile("${path.module}/user_data.sh.tftpl", {
-    region                  = var.aws_region
-    app_host                = local.app_host
-    git_repo_url            = var.git_repo_url
-    git_branch              = var.git_branch
-    keycloak_base_url       = var.keycloak_base_url
-    keycloak_realm          = var.keycloak_realm
-    oidc_client_id          = var.oidc_client_id
-    client_secret_parameter = local.client_secret_parameter
+    region                      = var.aws_region
+    app_host                    = local.app_host
+    git_repo_url                = var.git_repo_url
+    git_branch                  = var.git_branch
+    keycloak_base_url           = var.keycloak_base_url
+    keycloak_realm              = var.keycloak_realm
+    oidc_client_id              = var.oidc_client_id
+    client_secret_parameter     = local.client_secret_parameter
+    keycloak_admin_url          = var.keycloak_admin_url
+    hub_client_id               = var.hub_client_id
+    hub_managed_group           = var.hub_managed_group
+    hub_client_secret_parameter = local.hub_client_secret_parameter
+    invite_email_domains        = join(",", var.invite_email_domains)
   })
   # A changed start-up script means a new server. It holds nothing that
   # matters: the database only has sessions and copies of people's names.

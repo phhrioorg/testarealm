@@ -10,4 +10,8 @@ urlpatterns = [
     path("", include("oidc_common.urls")),
     path("", views.welcome, name="welcome"),
     path("no-access/", views.no_access, name="no_access"),
+    # The app's admins only.
+    path("people/", views.people, name="people"),
+    path("people/invite/", views.invite, name="invite"),
+    path("people/<uuid:user_id>/remove/", views.remove, name="remove"),
 ]

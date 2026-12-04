@@ -41,6 +41,34 @@ variable "oidc_client_id" {
   default = "testarealm-client"
 }
 
+variable "keycloak_admin_url" {
+  description = "Keycloak's Admin API address, e.g. https://gcuadmins.gcu.service.security.gov.uk. Pairs with keycloak_base_url."
+  type        = string
+  default     = "https://gcuadmins.gcu.service.security.gov.uk"
+}
+
+variable "hub_client_id" {
+  description = "The app's client in user-hub, for invites."
+  type        = string
+  default     = "testarealm-hub"
+}
+
+variable "hub_managed_group" {
+  description = "The user-hub group the hub accounts the app creates go in."
+  type        = string
+  default     = "testarealm-client-managed"
+}
+
+variable "invite_email_domains" {
+  description = "Who the app's admins may invite: addresses at these domains or their subdomains. Anyone invited gets a user-hub sign-in."
+  type        = list(string)
+  default     = ["gov.uk"]
+  validation {
+    condition     = length(var.invite_email_domains) > 0 && alltrue([for d in var.invite_email_domains : can(regex("^[a-z0-9.-]+\\.[a-z]+$", d))])
+    error_message = "List at least one domain, in lower case, such as gov.uk."
+  }
+}
+
 variable "git_repo_url" {
   description = "Public repository the server builds the app from."
   type        = string

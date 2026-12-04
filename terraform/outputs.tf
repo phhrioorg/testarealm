@@ -18,3 +18,8 @@ output "client_secret_parameter" {
   description = "SSM parameter (SecureString) to put testarealm-client's secret in."
   value       = local.client_secret_parameter
 }
+
+output "hub_client_secret_parameter" {
+  description = "SSM parameter (SecureString) to put testarealm-hub's secret in."
+  value       = local.hub_client_secret_parameter
+}
