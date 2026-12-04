@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+
+{% block title %}Welcome - testarealm{% endblock %}
+
+{% block content %}
+  <h1>Welcome{% if user.first_name %}, {{ user.first_name }}{% endif %}</h1>
+  <p>You're signed in to testarealm as <strong>{{ user.email }}</strong>.</p>
+  <form action="{% url 'logout' %}" method="post">
+    {% csrf_token %}
+    <button type="submit">Sign out</button>
+  </form>
+{% endblock %}

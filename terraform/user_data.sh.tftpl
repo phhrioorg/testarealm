@@ -1,0 +1,75 @@
+#!/bin/bash
+# Runs once, when the server first starts. Installs Docker, writes
+# /opt/testarealm/deploy.sh and runs it. Output: /var/log/cloud-init-output.log
+set -euo pipefail
+
+dnf install -y docker git
+systemctl enable --now docker
+install -d -m 700 /opt/testarealm
+
+cat > /opt/testarealm/deploy.sh <<'DEPLOY'
+#!/bin/bash
+# Deploy testarealm: fetch the latest code, build the image, and (re)start
+# the containers. Safe to run again. Run as root:
+#   sudo /opt/testarealm/deploy.sh
+# scripts/redeploy.sh runs it from your computer, through SSM.
+set -euo pipefail
+cd /opt/testarealm
+export AWS_DEFAULT_REGION="${region}"
+
+# 1. The code.
+if [ -d src/.git ]; then
+  git -C src fetch --depth 1 origin "${git_branch}"
+  git -C src reset --hard FETCH_HEAD
+else
+  git clone --depth 1 --branch "${git_branch}" "${git_repo_url}" src
+fi
+echo "Deploying commit $(git -C src rev-parse --short HEAD)"
+
+# 2. The settings. The client secret comes from SSM; Django's key is made
+#    here once and kept. Both stay on this server, readable by root only.
+if ! client_secret=$(aws ssm get-parameter --name "${client_secret_parameter}" \
+       --with-decryption --query Parameter.Value --output text 2>/dev/null); then
+  echo "No SSM parameter ${client_secret_parameter} yet. Put testarealm-client's" >&2
+  echo "secret from Keycloak in it (README), then run this again." >&2
+  exit 1
+fi
+[ -s django_secret_key ] || (umask 077 && openssl rand -hex 32 > django_secret_key)
+umask 077
+cat > app.env <<ENV
+APP_HOST=${app_host}
+KEYCLOAK_BASE_URL=${keycloak_base_url}
+KEYCLOAK_REALM=${keycloak_realm}
+OIDC_RP_CLIENT_ID=${oidc_client_id}
+OIDC_RP_CLIENT_SECRET=$client_secret
+DJANGO_SECRET_KEY=$(cat django_secret_key)
+SQLITE_PATH=/data/db.sqlite3
+ENV
+
+# 3. The app.
+docker build --pull -t testarealm:latest src/app
+docker network inspect testarealm >/dev/null 2>&1 || docker network create testarealm
+docker rm -f app >/dev/null 2>&1 || true
+docker run -d --name app --network testarealm --restart unless-stopped \
+  --read-only --tmpfs /tmp \
+  --env-file app.env \
+  -v testarealm-data:/data \
+  testarealm:latest
+
+# 4. Caddy in front: HTTPS with a Let's Encrypt certificate it gets and
+#    renews itself, and HTTP redirected to HTTPS. Started once; it keeps
+#    running across app deploys.
+if ! docker ps --format '{{.Names}}' | grep -qx caddy; then
+  docker rm -f caddy >/dev/null 2>&1 || true
+  docker run -d --name caddy --network testarealm --restart unless-stopped \
+    -p 80:80 -p 443:443 \
+    -v caddy-data:/data -v caddy-config:/config \
+    caddy:2 caddy reverse-proxy --from "${app_host}" --to app:8000
+fi
+
+docker image prune -f >/dev/null
+echo "Done: https://${app_host}/"
+DEPLOY
+chmod 700 /opt/testarealm/deploy.sh
+
+/opt/testarealm/deploy.sh || echo "First deploy didn't finish; fix the cause above and run /opt/testarealm/deploy.sh"
