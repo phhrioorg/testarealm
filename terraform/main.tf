@@ -14,50 +14,36 @@ locals {
 
 data "aws_caller_identity" "current" {}
 
-data "aws_availability_zones" "available" {
-  state = "available"
+# --- Network: the account's existing VPC and one of its default subnets ------
+#
+# Terraform only reads these. The default VPC already has an internet gateway
+# and public subnets, one per availability zone.
+
+data "aws_vpc" "this" {
+  id = var.vpc_id
 }
 
-# --- Network: one public subnet ----------------------------------------------
-
-resource "aws_vpc" "this" {
-  cidr_block           = "10.40.0.0/24"
-  enable_dns_support   = true
-  enable_dns_hostnames = true
-  tags                 = { Name = local.name }
-}
-
-resource "aws_internet_gateway" "this" {
-  vpc_id = aws_vpc.this.id
-  tags   = { Name = local.name }
-}
-
-resource "aws_subnet" "public" {
-  vpc_id            = aws_vpc.this.id
-  cidr_block        = "10.40.0.0/26"
-  availability_zone = data.aws_availability_zones.available.names[0]
-  tags              = { Name = "${local.name}-public" }
-}
-
-resource "aws_route_table" "public" {
-  vpc_id = aws_vpc.this.id
-  route {
-    cidr_block = "0.0.0.0/0"
-    gateway_id = aws_internet_gateway.this.id
+data "aws_subnets" "default" {
+  filter {
+    name   = "vpc-id"
+    values = [data.aws_vpc.this.id]
   }
-  tags = { Name = local.name }
+  filter {
+    name   = "default-for-az"
+    values = ["true"]
+  }
 }
 
-resource "aws_route_table_association" "public" {
-  subnet_id      = aws_subnet.public.id
-  route_table_id = aws_route_table.public.id
+locals {
+  # Sorted, so the server stays in the same subnet from one plan to the next.
+  subnet_id = sort(data.aws_subnets.default.ids)[0]
 }
 
 # Web traffic in; anything out (packages, GitHub, Keycloak, Let's Encrypt, SSM).
 resource "aws_security_group" "web" {
   name        = local.name
-  description = "HTTPS, and HTTP for Let's Encrypt and the redirect"
-  vpc_id      = aws_vpc.this.id
+  description = "HTTPS and HTTP for Lets Encrypt and the redirect"
+  vpc_id      = data.aws_vpc.this.id
 
   ingress {
     description = "HTTPS"
@@ -130,7 +116,7 @@ data "aws_ssm_parameter" "al2023" {
 resource "aws_instance" "app" {
   ami                    = data.aws_ssm_parameter.al2023.value
   instance_type          = var.instance_type
-  subnet_id              = aws_subnet.public.id
+  subnet_id              = local.subnet_id
   vpc_security_group_ids = [aws_security_group.web.id]
   iam_instance_profile   = aws_iam_instance_profile.instance.name
 

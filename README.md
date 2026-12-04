@@ -107,7 +107,7 @@ The examples use `dev`. For production, use `prod` and `envs/prod.tfvars`.
    terraform apply -var-file=envs/dev.tfvars
    ```
 
-   This creates a small VPC, the security group, the server with its fixed address, and the DNS name `testarealm.gcu.nonprod.security.gov.uk`.
+   This uses the existing default VPC and creates the security group, the server with its fixed address, and the DNS name `testarealm.gcu.nonprod.security.gov.uk`.
 
    The server then needs about five minutes to install Docker, fetch the code, build the image and start the containers. Caddy gets its certificate once the DNS name resolves, usually within a minute or two after that.
 5. **Check it:** open `terraform output -raw app_url`. You're sent to sign in.
@@ -152,7 +152,7 @@ Then delete the SSM parameter, and ask the Keycloak admin to remove the realm.
 
 | Part | Details |
 |---|---|
-| Network | A small VPC with one public subnet and an internet gateway |
+| Network | The existing default VPC (`vpc_id`), in one of its default public subnets. Terraform only reads it |
 | Server | EC2 `t3.small` running Amazon Linux 2023, with an encrypted disk and IMDSv2 only. It has a fixed public address (Elastic IP) and the DNS name `testarealm.<zone>` |
 | Firewall | 443 and 80 in from anywhere (80 is for Let's Encrypt, and redirects to HTTPS). Nothing else in: no SSH |
 | Containers | **Caddy**: HTTPS, certificate renewal, and the redirect from HTTP. **App**: gunicorn and Django, running as a non-root user on a read-only filesystem. Both restart by themselves, including after a reboot |
